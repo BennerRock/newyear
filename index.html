@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b1e">
+<title>新年倒计时 · 2027</title>
+<meta name="description" content="到 2027-01-01 00:00:00（北京时间）的新年倒计时：多轮授时、实测网络延迟回归补偿、毫秒三位小数与本地钟频率检测。">
+<style>
+  :root{
+    --bg:#070b1e; --ink:#f2f5ff; --muted:#9aa6d0; --line:rgba(160,180,255,.16);
+    --gold:#ffd98a; --cyan:#7ee8ff; --violet:#a98bff; --glass:rgba(20,28,60,.55);
+    --ok:#66e3b0; --warn:#ffc46b; --bad:#ff8e9e;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; min-height:100%; color:var(--ink); background:var(--bg);
+    font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei","WenQuanYi Micro Hei",sans-serif;
+    -webkit-font-smoothing:antialiased; overflow-x:hidden;
+    font-variant-numeric:tabular-nums;
+  }
+  #sky{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+  .aura{position:fixed;z-index:0;pointer-events:none;border-radius:50%;filter:blur(70px);opacity:.5}
+  .a1{width:60vw;height:60vw;left:-18vw;top:-22vw;background:radial-gradient(circle,#3b2f8f,transparent 68%)}
+  .a2{width:55vw;height:55vw;right:-16vw;top:8vh;background:radial-gradient(circle,#0f5f8f,transparent 68%)}
+  .a3{width:70vw;height:70vw;left:15vw;bottom:-40vw;background:radial-gradient(circle,#7a3f8c,transparent 70%)}
+  .wrap{position:relative;z-index:2;max-width:920px;margin:0 auto;padding:clamp(28px,7vh,72px) 18px 40px;text-align:center}
+  .eyebrow{font-size:12px;letter-spacing:.22em;color:var(--cyan);opacity:.85}
+  h1{margin:14px 0 6px;font-size:clamp(34px,8vw,64px);font-weight:800;letter-spacing:.08em;
+    background:linear-gradient(100deg,#fff 10%,var(--gold) 45%,var(--violet) 85%);
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  .year{font-size:clamp(15px,3.4vw,20px);color:var(--gold);letter-spacing:.42em;margin-bottom:18px;font-weight:600}
+  .target{font-size:13px;color:var(--muted);line-height:1.8}
+  .target strong{color:var(--ink)}
+  .count{display:grid;grid-template-columns:repeat(4,1fr);gap:clamp(8px,2vw,16px);margin:30px 0 16px}
+  .unit{position:relative;padding:clamp(14px,3vw,26px) 4px clamp(12px,2.4vw,20px);
+    border:1px solid var(--line);border-radius:20px;background:var(--glass);
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 18px 40px rgba(0,0,0,.28)}
+  .unit::after{content:"";position:absolute;inset:0;border-radius:20px;pointer-events:none;
+    background:linear-gradient(160deg,rgba(255,255,255,.09),transparent 45%)}
+  .num{display:block;font-size:clamp(26px,8.6vw,66px);line-height:1.06;font-weight:750;letter-spacing:-.02em;
+    background:linear-gradient(180deg,#fff,#b9c6ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .num.ms{font-size:clamp(20px,6.2vw,48px);letter-spacing:.01em}
+  .frac{font-size:.56em;color:var(--cyan);-webkit-text-fill-color:var(--cyan)}
+  .label{display:block;margin-top:10px;font-size:clamp(10px,2.6vw,13px);color:var(--muted);letter-spacing:.24em}
+  .tick{height:3px;margin:0 6px 26px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
+  .tick i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--cyan),var(--gold))}
+  .panel{text-align:left;border:1px solid var(--line);border-radius:20px;background:rgba(12,18,42,.6);
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);padding:18px 18px 16px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px 18px}
+  .kv{min-width:0}
+  .kv span{display:block;font-size:11px;color:var(--muted);margin-bottom:4px;letter-spacing:.06em}
+  .kv b{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .kv b.hl{color:var(--gold)}
+  .foot{margin-top:20px;font-size:11px;color:rgba(154,166,208,.6);line-height:1.9}
+  #finale{display:none;margin:26px 0 4px;padding:26px 18px;border-radius:22px;
+    border:1px solid rgba(255,217,138,.35);background:radial-gradient(circle at 50% 0%,rgba(255,217,138,.16),transparent 70%)}
+  #finale.on{display:block;animation:pop .8s ease-out}
+  #finale .big{font-size:clamp(26px,7vw,48px);font-weight:800;color:var(--gold);letter-spacing:.1em}
+  #finale p{margin:10px 0 0;font-size:13px;color:var(--muted)}
+  @keyframes pop{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+  @media (max-width:420px){.count{gap:7px}.unit{border-radius:16px}.wrap{padding-left:12px;padding-right:12px}.panel{padding:15px}}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<div class="aura a1"></div><div class="aura a2"></div><div class="aura a3"></div>
+
+<main class="wrap">
+  <header>
+    <div class="eyebrow">每秒自动授时 · 实时校准</div>
+    <h1>新年倒计时</h1>
+    <div class="year">2 0 2 7</div>
+    <div class="target">目标 <strong>2027-01-01 00:00:00.000</strong> · 北京时间 UTC+8</div>
+  </header>
+
+  <section class="count" aria-label="倒计时">
+    <div class="unit"><b class="num" id="d">--</b><span class="label">天</span></div>
+    <div class="unit"><b class="num" id="h">--</b><span class="label">时</span></div>
+    <div class="unit"><b class="num" id="m">--</b><span class="label">分</span></div>
+    <div class="unit"><b class="num ms" id="s">--</b><span class="label">秒 . 毫秒</span></div>
+  </section>
+  <div class="tick"><i id="bar"></i></div>
+
+  <section id="finale">
+    <div class="big">2027 · 新年快乐</div>
+    <p>倒计时归零，标准时间已抵达 2027-01-01 00:00:00.000（北京时间）</p>
+  </section>
+
+  <section class="panel">
+    <div class="grid">
+      <div class="kv"><span>标准时间（北京）</span><b id="kNow">--</b></div>
+      <div class="kv"><span>实测延迟 RTT</span><b class="hl" id="kRtt">--</b></div>
+      <div class="kv"><span>已扣除延迟</span><b class="hl" id="kComp">--</b></div>
+      <div class="kv"><span>本地偏差 · 实时</span><b class="hl" id="kOff">--</b></div>
+    </div>
+  </section>
+
+  <div class="foot">2027-01-01 00:00:00.000（北京时间 UTC+8） · 每秒自动校准 · 毫秒读数由本地单调钟连续插值</div>
+</main>
+
+<script>
+(function(){
+  'use strict';
+  // 目标：2027-01-01 00:00:00.000 北京时间（UTC+8） === 2026-12-31T16:00:00.000Z
+  var TARGET = Date.parse('2027-01-01T00:00:00+08:00');
+  var $ = function(id){ return document.getElementById(id); };
+  var perf = function(){ return performance.now(); };
+  var f3 = function(x){ return (x>=0?'+':'-') + Math.abs(x).toFixed(3); };
+
+  // ---------- 单调时钟基准与当前标准时间 ----------
+  // baseWall(p) 是固定锚点下的单调墙钟，口径不随拟合结果变化，滚动样本才可比
+  // nowUtc() = 已扣延迟、已补偏差与走速误差的标准时间（微秒级分辨率，显示为 .SSS）
+  var st = {
+    baseLocal: Date.now(), basePerf: perf(),
+    theta: 0,        // 零延迟外推得到的真实偏差 ms
+    slope: 0,        // 本地钟走速误差 ms/ms
+    alpha: 0,        // 延迟注入系数
+    calibrated: false, busy: false,
+    rounds: 0, samples: 0, rejected: 0, rtt: null, comp: null,
+    skew: null, lastCal: null, sources: [], coarse: null,
+    net: null, activeModels: 0, spread: null, unc: null, edgeTheta: null
+  };
+  function baseWall(p){ return st.baseLocal + (p - st.basePerf); }
+  function nowUtc(){ var d = perf() - st.basePerf; return st.baseLocal + d * (1 + st.slope) + st.theta; }
+  function bj(ms){
+    var t = new Date(ms + 8*3600*1000), p = function(n){ return String(n).padStart(2,'0'); };
+    return t.getUTCFullYear()+'-'+p(t.getUTCMonth()+1)+'-'+p(t.getUTCDate())+' '+
+      p(t.getUTCHours())+':'+p(t.getUTCMinutes())+':'+p(t.getUTCSeconds())+'.'+
+      String(Math.floor(((ms%1000)+1000)%1000)).padStart(3,'0');
+  }
+  function msText(v){ return v===null||!isFinite(v) ? '--' : (v>=0?'+':'-')+Math.abs(v).toFixed(3)+' ms'; }
+
+  // ---------- 授时源：毫秒源尽量多，秒级源用于跳变边沿校准 ----------
+  // kind: ms(毫秒时间戳) / sec(整秒时间戳) / text / date(HTTP Date 头)
+  var tzSuf = function(s){ return /[+-]\d\d:?\d\d$|Z$/.test(s) ? '' : '+08:00'; };
+  var SOURCES = [
+    { name:'同源 /api/time', kind:'ms', url:'/api/time', parse:function(j){
+        return j && Number.isFinite(j.serverMs) ? j.serverMs : NaN; }},
+    { name:'同源 /cdn-cgi/trace', kind:'text', url:'/cdn-cgi/trace', parse:function(s){
+        var m = /^ts=(\d+(?:\.\d+)?)/m.exec(s);
+        return m ? Math.round(parseFloat(m[1])*1000) : NaN; }},
+    { name:'淘宝/阿里时间戳', kind:'ms', url:'https://api.m.taobao.com/rest/api3.do?api=mtop.common.getTimestamp',
+      parse:function(j){ return Number(j && j.data && j.data.t); }},
+    { name:'京东时间', kind:'ms', url:'https://a.jd.com//ajax/queryServerData.html',
+      parse:function(j){ return Number(j && j.serverTime); }},
+    { name:'TimeAPI.io UTC', kind:'ms', url:'https://timeapi.io/api/Time/current/zone?timeZone=UTC',
+      parse:function(j){ return j && j.dateTime ? Date.parse(j.dateTime + (/[+-]\d\d:?\d\d$|Z$/.test(j.dateTime)?'':'Z')) : NaN; }},
+    { name:'TimeAPI.io 上海', kind:'ms', url:'https://timeapi.io/api/Time/current/zone?timeZone=Asia/Shanghai',
+      parse:function(j){ return j && j.dateTime ? Date.parse(j.dateTime + tzSuf(j.dateTime)) : NaN; }},
+    { name:'WorldTimeAPI UTC', kind:'ms', url:'https://worldtimeapi.org/api/timezone/Etc/UTC',
+      parse:function(j){ return j && j.utc_datetime ? Date.parse(j.utc_datetime) : NaN; }},
+    { name:'WorldTimeAPI 上海', kind:'ms', url:'https://worldtimeapi.org/api/timezone/Asia/Shanghai',
+      parse:function(j){ return j && j.utc_datetime ? Date.parse(j.utc_datetime) : NaN; }},
+    { name:'Cloudflare trace', kind:'text', url:'https://www.cloudflare.com/cdn-cgi/trace', parse:function(s){
+        var m = /^ts=(\d+(?:\.\d+)?)/m.exec(s);
+        return m ? Math.round(parseFloat(m[1])*1000) : NaN; }},
+    { name:'苏宁时间', kind:'sec', phase:0, url:'https://quan.suning.com/getSysTime.do',
+      parse:function(j){ return j && j.sysTime2 ? Date.parse(j.sysTime2.replace(' ','T')+'+08:00') : NaN; }},
+    { name:'苏宁时间1', kind:'sec', phase:.25, url:'https://quan.suning.com/getSysTime.do',
+      parse:function(j){ var s=j&&j.sysTime1; return s ? Date.parse(s.replace(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/,'$1-$2-$3T$4:$5:$6')+'+08:00') : NaN; }},
+    { name:'同源 HTTP Date', kind:'date', phase:.5, url:'', method:'HEAD' },
+    { name:'同源 Date 备用', kind:'date', phase:.75, url:'/favicon.ico', method:'HEAD' }
+  ];
+
+  // 单次探测：两端单调时钟 + 固定基准墙钟
+  // ms 源给出 offset；sec 源给出整秒地板 secFloor，用于反推毫秒相位
+  function probe(src, phase){
+    var ctl = new AbortController(), timer = setTimeout(function(){ ctl.abort(); }, 2200 + (phase||0));
+    var t0;
+    var go = function(){
+      t0 = perf();
+      var url = src.url || location.pathname;
+      var sep = url.indexOf('?') >= 0 ? '&' : '?';
+      return fetch(url + sep + 'nc=' + Date.now() + Math.random().toString(36).slice(2),
+        { method:src.method||'GET', cache:'no-store', signal:ctl.signal, credentials:'omit' })
+        .then(function(r){
+          if(!r.ok) throw new Error('HTTP '+r.status);
+          if(src.kind === 'date') return Date.parse(r.headers.get('date') || '');
+          return (src.kind === 'text' ? r.text() : r.json()).then(function(v){ return src.parse(v); });
+        })
+        .then(function(serverMs){
+          var t1 = perf(), rtt = t1 - t0;
+          if(!Number.isFinite(serverMs) || Math.abs(serverMs - st.baseLocal) > 10*365*86400000) throw new Error('bad time');
+          var o = { name:src.name, perf:(t0+t1)/2, t1:t1, rtt:rtt, sec:src.kind==='sec'||src.kind==='date' };
+          if(o.sec) o.secFloor = Math.floor(serverMs/1000)*1000;
+          else o.offset = serverMs - (baseWall(t0)+baseWall(t1))/2;
+          return o;
+        })
+        .catch(function(){ return null; })
+        .then(function(v){ clearTimeout(timer); return v; });
+    };
+    if(phase > 0) return new Promise(function(res){ setTimeout(function(){ go().then(res); }, phase); });
+    return go();
+  }
+
+  // ---------- 加权最小二乘：offset = θ + α·(RTT/100) + ν·((perf-basePerf)/1000) ----------
+  // 列缩放后解 3x3 正规方程；α、ν 还原到 ms/ms 量纲
+  function wls(rows, p, ridge){
+    var n = rows.length; if(n < 3) return null;
+    p = p || 2; ridge = ridge===undefined ? 1 : ridge;
+    var X = rows.map(function(s){
+      var w = 1 / Math.pow(s.rtt + 20, p);   // 低延迟样本权重更高
+      return { w:w, x:[1, s.rtt/100, (s.perf - st.basePerf)/1000], y:s.offset };
+    });
+    var A = [[0,0,0],[0,0,0],[0,0,0]], b = [0,0,0];
+    X.forEach(function(r){
+      for(var i=0;i<3;i++){ b[i] += r.w*r.x[i]*r.y;
+        for(var j=0;j<3;j++) A[i][j] += r.w*r.x[i]*r.x[j]; }
+    });
+    // 中点法已扣 RTT/2，物理上 α≈0；RTT 变化小的时候外推会放大 α 噪声，
+    // 故对 α 做 50% 收缩（ridge），对 ν 做轻微正则
+    A[1][1] += A[1][1]*ridge + 1e-9;
+    A[2][2] += 1e-9;
+    // 高斯消元（部分主元）
+    for(var c=0;c<3;c++){
+      var piv=c; for(var q=c+1;q<3;q++) if(Math.abs(A[q][c])>Math.abs(A[piv][c])) piv=q;
+      if(Math.abs(A[piv][c])<1e-12) return null;
+      if(piv!==c){ var ta=A[piv];A[piv]=A[c];A[c]=ta; var tb=b[piv];b[piv]=b[c];b[c]=tb; }
+      for(var r2=c+1;r2<3;r2++){
+        var f=A[r2][c]/A[c][c];
+        for(var j2=c;j2<3;j2++) A[r2][j2]-=f*A[c][j2];
+        b[r2]-=f*b[c];
+      }
+    }
+    var z=[0,0,0];
+    for(var i3=2;i3>=0;i3--){ var s3=b[i3]; for(var j3=i3+1;j3<3;j3++) s3-=A[i3][j3]*z[j3]; z[i3]=s3/A[i3][i3]; }
+    return { theta:z[0], alpha:z[1]/100, slope:z[2]/1000, predict:function(s){
+      return z[0] + z[1]*(s.rtt/100) + z[2]*((s.perf-st.basePerf)/1000);
+    }};
+  }
+  // 稳健迭代：MAD 离群剔除后重拟合
+  function fit(rows, p, ridge){
+    var kept = rows.slice(), m = null;
+    for(var it=0; it<2; it++){
+      m = wls(kept, p, ridge); if(!m) return null;
+      var res = kept.map(function(s){ return Math.abs(s.offset - m.predict(s)); });
+      var sorted = res.slice().sort(function(a,b){return a-b;});
+      var mad = sorted[Math.floor(sorted.length/2)] || 0;
+      var lim = Math.max(6, 3*mad);
+      var next = kept.filter(function(s,i){ return res[i] <= lim; });
+      if(next.length < Math.max(4, Math.ceil(kept.length*0.55))) break;
+      if(next.length === kept.length) break;
+      kept = next; m = wls(kept, p, ridge); if(!m) return null;
+    }
+    var resid = kept.map(function(s){ return Math.abs(s.offset - m.predict(s)); })
+                    .sort(function(a,b){ return a-b; });
+    return { theta:m.theta, alpha:m.alpha, slope:m.slope, kept:kept,
+             rejected:rows.length-kept.length, mad:resid[Math.floor(resid.length/2)]||0 };
+  }
+
+  // ---------- 多实例并行时钟 + 每秒自动实时校准 ----------
+  // 6 个独立时钟实例同时跑：不同窗口、权重指数、平滑速度、估计原理（回归外推 / 最小延迟锚）。
+  // 每轮：各自拟合 → 看彼此离散度 → 加权共识 → 把每个实例拉回一致 → 下一轮继续，循环收敛。
+  // 网络好：快窗与回归实例权重高，快速收敛；网络差：慢窗与最小延迟锚接管，抑制排队抖动。
+  var POOL_MAX = 1200, POOL_MS = 300000, history = [], secHistory = [];
+  // 秒级源只在整秒跳变，但跳变边沿可反推毫秒相位：
+  // 服务端响应生成时刻 ≈ baseWall(t1) - rtt/2，且真实时间 ∈ [secFloor, secFloor+1000)
+  // ⇒ θ ∈ [secFloor - respWall, secFloor+1000 - respWall]
+  // 不同源 RTT 不同、采样毫秒相位不同，多轮交集会把这个区间越夹越窄，
+  // 于是即使毫秒源全断，也能由内部计算继续给出连续的毫秒读数。
+  function quantile(a, q){
+    if(!a.length) return 0;
+    var s=a.slice().sort(function(x,y){return x-y;});
+    return s[Math.max(0, Math.min(s.length-1, Math.floor(q*(s.length-1))))];
+  }
+  function fitEdge(rows){
+    if(rows.length < 12) return null;   // 至少约 3 轮，相位才铺得开
+    var lim = quantile(rows.map(function(s){ return s.rtt; }), .90);
+    var L = -Infinity, U = Infinity, mids = [];
+    rows.forEach(function(s){
+      var respWall = baseWall(s.t1) - Math.max(0, s.rtt/2);
+      var lo = s.secFloor - respWall;
+      mids.push(lo + 500);
+      if(s.rtt > lim) return;          // 排队尖峰的下行时延估不准，不参与交集
+      if(lo > L) L = lo;
+      if(lo + 1000 < U) U = lo + 1000;
+    });
+    var width = U - L, theta, w;
+    if(width > 0 && width < 1000){
+      theta = (L+U)/2;
+      w = 1.5 * 60/(60+width) * (1 + Math.min(rows.length,120)/120);
+    }else{
+      mids.sort(function(a,b){return a-b;});
+      theta = mids[Math.floor(mids.length/2)];
+      width = 1000;
+      w = .02;
+    }
+    return { theta:theta, width:width, w:w, n:rows.length };
+  }
+  var MODELS = [
+    {id:'A 快窗回归',  win:15000,  p:1.0, sm:.55, kind:'wls', net:{good:1.4,fair:.8,poor:.3}, init:false},
+    {id:'B 中窗回归',  win:45000,  p:1.5, sm:.40, kind:'wls', net:{good:1.2,fair:1.1,poor:.7}, init:false},
+    {id:'C 长窗回归',  win:120000, p:2.0, sm:.28, kind:'wls', net:{good:.9,fair:1.2,poor:1.3}, init:false},
+    {id:'D 超长回归',  win:300000, p:2.5, sm:.20, kind:'wls', net:{good:.6,fair:1.0,poor:1.5}, init:false},
+    {id:'E 最小延迟锚',win:60000,  p:2.0, sm:.35, kind:'min', net:{good:1.0,fair:1.3,poor:1.7}, init:false},
+    {id:'F 最小延迟稳',win:180000, p:3.0, sm:.22, kind:'min', net:{good:.7,fair:1.2,poor:1.8}, init:false}
+  ];
+
+  function netState(pool){
+    if(!pool.length) return {grade:'poor', minRtt:null, jitter:null, cut:15, median:null};
+    var rs = pool.map(function(x){return x.rtt;}).sort(function(a,b){return a-b;});
+    var med = rs[Math.floor(rs.length/2)];
+    var dev = rs.map(function(x){return Math.abs(x-med);}).sort(function(a,b){return a-b;});
+    var jitter = dev[Math.floor(dev.length/2)];
+    var grade = jitter < 3 ? 'good' : jitter < 12 ? 'fair' : 'poor';
+    return {grade:grade, minRtt:rs[0], jitter:jitter, median:med,
+            cut: grade==='good'?3 : grade==='fair'?8 : 30};
+  }
+  // 分层 clock filter：排队延迟是单侧加性噪声，按源保留接近该源最小 RTT 的"干净"样本
+  function clockFilter(rows, cut){
+    var by = {};
+    rows.forEach(function(x){ (by[x.name] = by[x.name] || []).push(x); });
+    var out = [];
+    Object.keys(by).forEach(function(k){
+      var a = by[k].sort(function(x,y){return x.rtt-y.rtt;}), base = a[0].rtt;
+      var kept = a.filter(function(x){ return x.rtt <= base + cut; });
+      if(kept.length < 2) kept = a.slice(0, Math.min(3, a.length));
+      out = out.concat(kept);
+    });
+    return out.sort(function(a,b){return a.perf-b.perf;});
+  }
+  // 最小延迟锚：低 RTT 时 offset≈θ，只需一元回归消掉钟速漂移，不依赖 α 外推
+  function fitAnchor(rows, p){
+    if(rows.length < 3) return null;
+    var sw=0, sx=0, sy=0, sxx=0, sxy=0;
+    rows.forEach(function(s){
+      var w = 1/Math.pow(s.rtt+20, p||2), x = (s.perf - st.basePerf)/1000;
+      sw+=w; sx+=w*x; sy+=w*s.offset; sxx+=w*x*x; sxy+=w*x*s.offset;
+    });
+    var den = sw*sxx - sx*sx; if(Math.abs(den) < 1e-9) return null;
+    var slope = (sw*sxy - sx*sy)/den/1000, theta = (sy - slope*1000*sx)/sw;
+    if(!isFinite(theta) || !isFinite(slope)) return null;
+    return {theta:theta, alpha:0, slope:slope, kept:rows, rejected:0,
+            mad:(function(){ var r=rows.map(function(s){return Math.abs(s.offset-(theta+slope*1000*(s.perf-st.basePerf)/1000));}).sort(function(a,b){return a-b;}); return r[Math.floor(r.length/2)]||0; })()};
+  }
+  // 按源独立估计：不同源的时间戳语义（请求时刻/响应时刻/秒级量化）不同，混合回归会互相污染
+  function srcEstimates(rows, p, kind, cut){
+    var by = {};
+    rows.forEach(function(x){ (by[x.name] = by[x.name] || []).push(x); });
+    var out = [];
+    Object.keys(by).forEach(function(k){
+      var a = by[k].sort(function(x,y){ return x.rtt-y.rtt; }), base = a[0].rtt;
+      var kept = a.filter(function(x){ return x.rtt <= base + cut; });
+      if(kept.length < 3) kept = a.slice(0, Math.min(4, a.length));
+      if(kept.length < 3) return;
+      var f = kind==='min' ? fitAnchor(kept, p) : fit(kept, p);
+      if(!f || !isFinite(f.theta) || Math.abs(f.slope) > .005) return;
+      // 残差大的源（如秒级量化）自然被压到极低权重
+      var w = Math.min(kept.length, 60) / (1 + f.mad) / (1 + base/100);
+      out.push({ theta:f.theta, alpha:f.alpha, slope:f.slope, w:w });
+    });
+    return out;
+  }
+  function estAt(m, d){ return st.baseLocal + d*(1+m.slope) + m.theta; }
+  function wMedian(items){   // items: [{v,w}]
+    var a = items.slice().sort(function(x,y){return x.v-y.v;}), sw=0;
+    a.forEach(function(x){ sw+=x.w; });
+    var acc=0;
+    for(var i=0;i<a.length;i++){ acc+=a[i].w; if(acc>=sw/2) return a[i].v; }
+    return a.length?a[a.length-1].v:0;
+  }
+
+  function paintPanel(){
+    $('kRtt').textContent  = st.rtt  === null ? '--' : st.rtt.toFixed(3) + ' ms';
+    $('kComp').textContent = st.comp === null ? '--' : '−' + st.comp.toFixed(3) + ' ms';
+  }
+  function runRound(){
+    if(st.busy) return Promise.resolve();   // 上一轮未结束则跳过，下一秒继续
+    st.busy = true;
+    st.rounds++;
+    // 连续平移错相：让秒级响应生成时刻的毫秒相位逐轮铺满整个 0~999ms
+    var shift = (st.rounds * 0.113) % 1;
+    var jobs = SOURCES.map(function(s){
+      return probe(s, s.phase===undefined ? 0 : ((s.phase + shift) % 1)*950);
+    });
+    return Promise.all(jobs).then(function(res){
+      var fresh = res.filter(Boolean);
+      var now = perf(), d = now - st.basePerf;
+      var msRows = fresh.filter(function(x){ return !x.sec; });
+      var secRows = fresh.filter(function(x){ return x.sec; });
+      msRows.forEach(function(x){ history.push(x); });
+      secRows.forEach(function(x){ secHistory.push(x); });
+      history = history.filter(function(x){ return x.perf >= now - POOL_MS; })
+                       .sort(function(a,b){ return a.perf-b.perf; });
+      if(history.length > POOL_MAX) history.splice(0, history.length - POOL_MAX);
+      secHistory = secHistory.filter(function(x){ return x.t1 >= now - 120000; })
+                            .sort(function(a,b){ return a.t1-b.t1; });
+      if(secHistory.length > 600) secHistory.splice(0, secHistory.length-600);
+
+      var net = netState(history); st.net = net;
+      var clean = clockFilter(history, net.cut);
+      var valid = [];
+
+      MODELS.forEach(function(m){
+        var win = history.filter(function(x){ return x.perf >= now - m.win; });
+        var cut = m.kind==='min' ? Math.max(1.5, net.cut/2) : net.cut;
+        var es = srcEstimates(win, m.p, m.kind, cut);
+        if(es.length < 2) return;
+        // 多源之间先取加权中位数，任何单个源的偏差都进不了实例读数
+        var cons = wMedian(es.map(function(e){ return {v:e.theta, w:e.w}; }));
+        var agree = es.filter(function(e){ return Math.abs(e.theta-cons) < 3; });
+        if(agree.length < 2) return;
+        var sw=0, sa=0, ss=0;
+        agree.forEach(function(e){ sw+=e.w; sa+=e.w*e.alpha; ss+=e.w*e.slope; });
+        var raw = { theta:cons,
+                    alpha:Math.max(-.6, Math.min(.8, sa/sw)),
+                    slope:Math.max(-.005, Math.min(.005, ss/sw)) };
+        if(!m.init){ m.theta=raw.theta; m.alpha=raw.alpha; m.slope=raw.slope; m.init=true; }
+        else{
+          m.theta += m.sm*(raw.theta-m.theta);
+          m.alpha += m.sm*(raw.alpha-m.alpha);
+          m.slope += m.sm*(raw.slope-m.slope);
+        }
+        // 置信度：源间一致性、残差、网络适配度共同决定
+        var dv = agree.map(function(e){ return Math.abs(e.theta-cons); })
+                      .sort(function(a,b){return a-b;});
+        m.conf = m.net[net.grade] * Math.sqrt(agree.length/5) / (1 + (dv[Math.floor(dv.length/2)]||0));
+        valid.push(m);
+      });
+
+      // 秒级跳变边沿锚：始终参与，毫秒源全断时由它单独接管
+      // 秒边沿始终在计算；毫秒实例不足时立刻接管，毫秒充足时只作后台参考不拉偏
+      var edge = fitEdge(secHistory);
+      if(edge){
+        // 区间越窄越可信：按宽度自适应平滑，宽区间只小幅跟进，不被单轮偏估带跑
+        if(st.edgeTheta === null) st.edgeTheta = edge.theta;
+        else st.edgeTheta += .18*(edge.theta - st.edgeTheta);
+        edge.theta = st.edgeTheta;
+      }
+      if(edge && valid.length < 2){
+        var ew = edge.w * (net.grade==='poor'?1.8:net.grade==='fair'?1.2:.7);
+        if(valid.length === 1) ew *= .30;
+        valid.push({ id:'G 秒边沿锚', theta:edge.theta, alpha:0, slope:0, conf:ew, edge:edge });
+      }
+
+      if(!valid.length){
+        // 什么都没探到：保持上一次校准结果，由本地单调钟继续插值出毫秒，下一秒重试
+        st.activeModels = 0; st.spread = null; st.unc = null;
+        st.samples = history.length; st.rejected = 0;
+        paintPanel(); return;
+      }
+
+      // 一致性对齐：加权中位数为共识，偏离者按比例拉回，循环往复
+      var items = valid.map(function(m){ return {v:estAt(m,d), w:m.conf}; });
+      var cons = wMedian(items);
+      var dv = valid.map(function(m){ return Math.abs(estAt(m,d)-cons); })
+                   .sort(function(a,b){return a-b;});
+      var mad = dv[Math.floor(dv.length/2)] || 0;
+      valid.forEach(function(m){
+        var gap = cons - estAt(m,d), pull = Math.abs(gap) > 2*mad+0.3 ? .65 : .32;
+        m.theta += gap*pull;
+      });
+      // 系统读数 = 收缩后实例的加权共识
+      var sw=0, th=0, al=0, sl=0;
+      valid.forEach(function(m){ var w=m.conf; sw+=w; th+=w*m.theta; al+=w*m.alpha; sl+=w*m.slope; });
+      var tRaw = th/sw, aRaw = al/sw;
+      var sRaw = Math.max(-.00003, Math.min(.00003, sl/sw));  // 晶体钟合理范围 30ppm
+      var sm = net.grade==='good' ? .5 : net.grade==='fair' ? .3 : .12;
+      if(!st.calibrated){ st.theta=tRaw; st.alpha=aRaw; st.slope=sRaw; }
+      else{
+        st.theta += sm*(tRaw-st.theta);
+        st.alpha += sm*(aRaw-st.alpha);
+        st.slope += sm*.5*(sRaw-st.slope);
+      }
+      st.calibrated = true;
+      st.activeModels = valid.length;
+      st.spread = mad;
+      st.unc = mad/Math.sqrt(valid.length) + (st.net?st.net.jitter*0.02:0);
+      st.skew = st.slope*1000;
+      var rs = clean.length ? clean : (history.length ? history : fresh);
+      st.rtt = rs.length ? rs.reduce(function(a,x){return a+x.rtt;},0)/rs.length : 0;
+      st.comp = Math.max(0, (0.5 + st.alpha) * st.rtt);
+      st.samples = history.length;
+      st.rejected = Math.max(0, history.length-clean.length);
+      st.lastCal = nowUtc();
+      st.sources = Array.from(new Set(rs.map(function(x){return x.name;})));
+      paintPanel();
+    }).catch(function(){
+      // 静默跳过，下一秒继续自动校准
+    }).then(function(){ st.busy = false; });
+  }
+
+  // 每秒一次，持续不断；回前台 / 网络恢复时额外立即补一轮
+  setInterval(runRound, 1000);
+  document.addEventListener('visibilitychange', function(){ if(!document.hidden) runRound(); });
+  window.addEventListener('online', runRound);
+  // 本地时钟被人工改动：清空样本池并重置锚点，后续每秒自动重新收敛
+  setInterval(function(){
+    var jump = Date.now() - (st.baseLocal + (perf()-st.basePerf)*(1+st.slope));
+    if(Math.abs(jump) > 400){
+      history.length = 0; secHistory.length = 0; st.edgeTheta = null;
+      MODELS.forEach(function(m){ m.init=false; });
+      st.baseLocal = Date.now(); st.basePerf = perf(); st.theta = 0; st.slope = 0;
+      st.calibrated = false;
+    }
+  }, 1000);
+
+  // ---------- 倒计时渲染（秒.毫秒三位小数） ----------
+  var last = {};
+  function put(id,v){ if(last[id]!==v){ $(id).textContent=v; last[id]=v; } }
+  function pad(n){ return String(n).padStart(2,'0'); }
+  var finaleOn = false;
+  function tick(){
+    var t = nowUtc(), left = Math.max(0, TARGET - t);
+    var total = Math.floor(left);
+    var d = Math.floor(total/86400000),
+        h = Math.floor(total%86400000/3600000),
+        m = Math.floor(total%3600000/60000),
+        s = Math.floor(total%60000/1000),
+        ms = total%1000;
+    put('d',pad(d)); put('h',pad(h)); put('m',pad(m));
+    $('s').innerHTML = pad(s) + '<span class="frac">.' + String(ms).padStart(3,'0') + '</span>';
+    $('bar').style.width = (ms/10).toFixed(1)+'%';
+    $('kNow').textContent = bj(t);
+    $('kOff').textContent = st.calibrated
+      ? msText(-(st.theta + (perf()-st.basePerf)*st.slope)) : '--';
+    if(left <= 0 && !finaleOn){ finaleOn = true; $('finale').className='on'; celebrate(); }
+    requestAnimationFrame(tick);
+  }
+
+  // ---------- 星点 / 烟花 ----------
+  var cv=$('sky'), cx=cv.getContext('2d'), W=0,H=0,dpr=1,stars=[],parts=[];
+  function resize(){
+    dpr=Math.min(window.devicePixelRatio||1,2); W=cv.clientWidth; H=cv.clientHeight;
+    cv.width=W*dpr; cv.height=H*dpr; cx.setTransform(dpr,0,0,dpr,0,0);
+    var n=Math.min(110,Math.round(W*H/9000)); stars=[];
+    for(var i=0;i<n;i++) stars.push({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.3+.3,
+      a:Math.random()*.6+.15,v:Math.random()*.012+.004,ph:Math.random()*6.28});
+  }
+  function burst(x,y){
+    var cols=['#ffd98a','#7ee8ff','#a98bff','#ff9ec4','#fff'];
+    for(var i=0;i<60;i++){ var a=Math.random()*6.283, sp=Math.random()*4.5+1.2;
+      parts.push({x:x,y:y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-1,life:1,
+        c:cols[(Math.random()*cols.length)|0],r:Math.random()*2+1}); }
+  }
+  function celebrate(){ var n=0,id=setInterval(function(){
+    burst(W*(.15+Math.random()*.7),H*(.12+Math.random()*.45)); if(++n>7) clearInterval(id); },420); }
+  function draw(){
+    cx.clearRect(0,0,W,H);
+    stars.forEach(function(s){ s.ph+=s.v; s.y+=s.v*.35; if(s.y>H+2){s.y=-2;s.x=Math.random()*W;}
+      cx.globalAlpha=s.a*(.6+.4*Math.sin(s.ph)); cx.fillStyle='#dfe8ff';
+      cx.beginPath(); cx.arc(s.x,s.y,s.r,0,6.283); cx.fill(); });
+    for(var i=parts.length-1;i>=0;i--){ var p=parts[i];
+      p.x+=p.vx;p.y+=p.vy;p.vy+=.055;p.vx*=.99;p.life-=.014;
+      if(p.life<=0){parts.splice(i,1);continue;}
+      cx.globalAlpha=Math.max(0,p.life);cx.fillStyle=p.c;cx.beginPath();cx.arc(p.x,p.y,p.r,0,6.283);cx.fill(); }
+    cx.globalAlpha=1; requestAnimationFrame(draw);
+  }
+  window.addEventListener('resize',resize);
+  resize(); draw(); tick(); paintPanel();
+  runRound();
+})();
+</script>
+</body>
+</html>
